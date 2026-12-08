@@ -8,8 +8,8 @@ export default async function handler(req, res) {
 
   try {
     const data = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    console.log('[Abandoned Lead Captured]:', data.email, data.name, data.product_title);
-    return res.status(200).json({ success: true });
+    console.log('[Abandoned Lead Captured]:', data.email, data.name, data.product_title, data.product_image || '');
+    return res.status(200).json({ success: true, lead: { email: data.email, product_title: data.product_title } });
   } catch(e) {
     return res.status(500).json({ error: e.message });
   }

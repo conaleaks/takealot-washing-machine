@@ -1,7 +1,7 @@
 (function() {
   var TRACKING_KEYS = [
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
-    'utm_id', 'src', 'sck', 'fbclid', 'gclid', 'ttclid'
+    'utm_id', 'src', 'sck', 'xcod', 'subid', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'region_ok', 'fbclid', 'gclid', 'ttclid'
   ];
 
   function getParamsFromUrl() {

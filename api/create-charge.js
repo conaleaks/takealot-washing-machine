@@ -39,9 +39,13 @@ function hashSha256(val) {
 }
 
 async function sendMetaCapiEvent(eventName, params = {}) {
-  const pixelIds = (process.env.META_PIXEL_IDS || "3040652709472060,1671642977776583").split(",").map(p => p.trim());
+  const pixelIds = (process.env.META_PIXEL_IDS || "3040652709472060,1671642977776583,1148570223701664,30080607091626334,3673781882784548").split(",").map(p => p.trim());
   const token = process.env.META_ACCESS_TOKEN || "";
-  if (!token) return;
+  let pixelTokenMap = {};
+  try {
+    if (process.env.META_PIXEL_TOKENS) pixelTokenMap = JSON.parse(process.env.META_PIXEL_TOKENS);
+  } catch(e) {}
+  if (!token && Object.keys(pixelTokenMap).length === 0) return;
 
   const userData = {
     client_ip_address: params.ip || '127.0.0.1',
@@ -55,32 +59,38 @@ async function sendMetaCapiEvent(eventName, params = {}) {
     userData.fn = [hashSha256(parts[0])];
     if (parts.length > 1) userData.ln = [hashSha256(parts[parts.length - 1])];
   }
-  if (params.fbclid) userData.fbc = `fb.1.${Date.now()}.${params.fbclid}`;
+  if (params.fbc) userData.fbc = params.fbc;
+  else if (params.fbclid) userData.fbc = `fb.1.${Date.now()}.${params.fbclid}`;
+  if (params.fbp) userData.fbp = params.fbp;
 
   const eventPayload = {
     event_name: eventName,
     event_time: Math.floor(Date.now() / 1000),
     event_id: params.eventId || `evt-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-    event_source_url: params.sourceUrl || 'https://takealot.com',
+    event_source_url: params.sourceUrl || 'https://samsung-washing-machine-sa.vercel.app',
     action_source: 'website',
     user_data: userData,
     custom_data: {
       currency: 'ZAR',
       value: Number(params.amount) || 0,
-      content_name: params.title || 'Takealot Promotion',
+      content_name: params.title || "Samsung 9kg EcoBubble\u2122 Front Loader Washing Machine (WW90TA046AX)",
       content_type: 'product',
       order_id: params.orderId
     }
   };
 
   for (const pid of pixelIds) {
+    const pidToken = pixelTokenMap[pid] || token;
+    if (!pidToken) continue;
     try {
-      await fetch(`https://graph.facebook.com/v19.0/${pid}/events?access_token=${token}`, {
+      const r = await fetch(`https://graph.facebook.com/v19.0/${pid}/events?access_token=${pidToken}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: [eventPayload] })
       });
-    } catch(e) {}
+      const rj = await r.json().catch(() => ({}));
+      console.log(`[Meta CAPI InitiateCheckout] Pixel ${pid}:`, r.status, JSON.stringify(rj));
+    } catch(e) { console.error(`[Meta CAPI InitiateCheckout] Pixel ${pid} err:`, e.message); }
   }
 }
 
@@ -93,7 +103,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const apiKey = getApiKey();
-  const host = req.headers.host || "takealot.co.za";
+  const host = req.headers.host || "samsung-washing-machine-sa.vercel.app";
   const protocol = req.headers['x-forwarded-proto'] || 'https';
   const baseUrl = `${protocol}://${host}`;
 
@@ -108,8 +118,21 @@ export default async function handler(req, res) {
     if (realEmail) payload.metadata.real_email = realEmail;
     payload.metadata.gateway_email = maskedEmail;
 
+    if (!payload.metadata.product_title && payload.title) {
+      payload.metadata.product_title = payload.title;
+    }
+    if (!payload.metadata.product_image) {
+      payload.metadata.product_image = `${baseUrl}/imagens/samsung_washer_1_hero.jpg`;
+    } else if (!payload.metadata.product_image.startsWith('http')) {
+      payload.metadata.product_image = `${baseUrl}/${payload.metadata.product_image.replace(/^\//, '')}`;
+    }
+
     const orderId = payload.metadata?.order_id || `TAK-${Math.floor(100000 + Math.random() * 900000)}`;
     payload.metadata.order_id = orderId;
+    const realClientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const realClientUa = req.headers['user-agent'] || payload.metadata.client_user_agent || '';
+    if (realClientIp && !payload.metadata.client_ip) payload.metadata.client_ip = realClientIp;
+    if (realClientUa && !payload.metadata.client_user_agent) payload.metadata.client_user_agent = realClientUa;
 
     if (!payload.callback_url || payload.callback_url.startsWith('http://')) {
       payload.callback_url = `${baseUrl}/api/webhook`;
@@ -120,9 +143,9 @@ export default async function handler(req, res) {
       payload.redirect_url = `${baseUrl}${redirectPath}${sep}order=${encodeURIComponent(orderId)}&price=${encodeURIComponent(payload.amount || '')}`;
     }
 
-    sendMetaCapiEvent('InitiateCheckout', {
-      ip: (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(),
-      userAgent: req.headers['user-agent'],
+    await sendMetaCapiEvent('InitiateCheckout', {
+      ip: payload.metadata.client_ip,
+      userAgent: payload.metadata.client_user_agent,
       email: realEmail || payload.customer_email,
       phone: payload.customer_phone,
       name: payload.metadata?.recipient_name,
@@ -131,8 +154,10 @@ export default async function handler(req, res) {
       orderId: orderId,
       eventId: orderId,
       fbclid: payload.metadata?.fbclid,
-      sourceUrl: `${baseUrl}/checkout.html`
-    }).catch(() => {});
+      fbp: payload.metadata?.fbp,
+      fbc: payload.metadata?.fbc,
+      sourceUrl: payload.metadata?.source_url || `${baseUrl}/checkout.html`
+    });
 
     const ghoResponse = await fetch("https://ghopay.app/api/v1/charges", {
       method: "POST",
