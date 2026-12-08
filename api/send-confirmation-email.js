@@ -18,10 +18,10 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid recipient email' });
     }
 
-    const host = req.headers.host || "samsung-washing-machine-sa.vercel.app";
+    const host = req.headers.host || "samsung-washer-deals-sa.vercel.app";
     const protocol = req.headers['x-forwarded-proto'] || 'https';
     const isLocal = host.includes('localhost') || host.includes('127.0.0.1');
-    const baseUrl = isLocal ? "https://samsung-washing-machine-sa.vercel.app" : `${protocol}://${host}`;
+    const baseUrl = isLocal ? "https://samsung-washer-deals-sa.vercel.app" : `${protocol}://${host}`;
     const actionBaseUrl = `${protocol}://${host}`;
 
     const orderId = order.order_id || order.orderId || `TAK-${Math.floor(100000 + Math.random() * 900000)}`;

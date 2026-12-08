@@ -11,7 +11,7 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3005;
 const ROOT_DIR = __dirname;
-const PUBLIC_STORE_URL = "https://samsung-washing-machine-sa.vercel.app";
+const PUBLIC_STORE_URL = "https://samsung-washer-deals-sa.vercel.app";
 
 // Carregar variáveis de ambiente do .env
 function loadEnv() {
